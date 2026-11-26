@@ -43,6 +43,17 @@ def a01_prod_dag_manual_adjustments():
               AND target.ID < newer.ID
         """)
 
+        # Keep only the latest audit-universe entity (highest ID) per sort order,
+        # so joins on CC_SORT_ORDER match a single entity.
+        cursor.execute("""
+            DELETE FROM AUDIT_UNIVERSE AS target
+            USING AUDIT_UNIVERSE AS newer
+            WHERE target.CC_SORT_ORDER = newer.CC_SORT_ORDER
+              AND target.CC_SORT_ORDER IS NOT NULL
+              AND target.ID < newer.ID
+        """)
+        print(f"AUDIT_UNIVERSE duplicates removed: {cursor.rowcount}")
+
         cursor.close()
         print("Manual adjustment applied.")
 
