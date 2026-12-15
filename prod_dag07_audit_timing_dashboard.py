@@ -48,6 +48,12 @@ GROUP BY CITY, POSTAL_CODE, COUNTRY, COUNTRY_CODE, CC_SORT_ORDER, AUDIT_NUMBER,
 ORDER BY rowcount DESC
 """
 
+SQL_OUTPUT_CHECK = """
+SELECT 'AGGREGATION' T, COUNT(*) N FROM IA.PUBLIC_REPORTS.PBIREP_AUDIT_STATUS_TIMING_STATUS_AGGREGATION_TABLE
+UNION ALL SELECT 'MOVING_AVERAGE', COUNT(*) FROM IA.PUBLIC_REPORTS.PBIREP_AUDIT_STATUS_TIMING_STATUS_MOVING_AVERAGE_TABLE
+UNION ALL SELECT 'CORE', COUNT(*) FROM IA.PUBLIC_REPORTS.PBIREP_AUDIT_STATUS_TIMING_CORE_FACT_TABLE
+"""
+
 YAML_INSERT_PATH = "/home/adm_difolco_e/air_disk/airflow/includes/a07_audit_timing_dashboard/sql_script_1.yaml"
 YAML_KEY = "sql_update_TBL_AUDMX_AUDIT_STATUS_TIMING_INPUT"
 
@@ -103,13 +109,23 @@ def a07_prod_dag_audit_timing_dashboard():
             if max_count > 1:
                 raise Exception("Duplicate audit status transitions found")
 
+    @task
+    def check_output_tables_not_empty():
+        cs = get_snowflake_cursor()
+        cs.execute(SQL_OUTPUT_CHECK)
+        empty = [t for t, n in cs.fetchall() if n == 0]
+        cs.close()
+        if empty:
+            raise Exception(f"Empty reporting tables after refresh: {empty}")
+
     # Wiring
     t1 = load_timing_input_table()
     t2 = trigger_downstream_snowflake_task()
     t3 = check_entities_consistency()
     t4 = check_timing_input_consistency()
+    t5 = check_output_tables_not_empty()
 
-    t1 >> t2 >> t3 >> t4
+    t1 >> t2 >> t3 >> t4 >> t5
 
 
 dag = a07_prod_dag_audit_timing_dashboard()
